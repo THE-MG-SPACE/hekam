@@ -6,12 +6,20 @@ import { useCallback, useEffect, useState, type FormEvent, type ChangeEvent } fr
 
 import type { ContactInfo, Product, SiteContent } from '@/types/site';
 
-type AdminTab = 'products' | 'about' | 'contact' | 'security';
+type AdminTab = 'dashboard' | 'products' | 'taxonomy' | 'about' | 'contact' | 'security';
 type ProductForm = Omit<Product, 'id'> & { images: string[]; tagsText: string };
 type OptionType = 'brands' | 'categories';
 
 const inputClass = 'mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400';
 const labelClass = 'block text-sm font-medium text-slate-300';
+const adminSections: { id: AdminTab; label: string; description: string }[] = [
+  { id: 'dashboard', label: 'Dashboard', description: 'Overview and shortcuts' },
+  { id: 'products', label: 'Products', description: 'Catalog and product details' },
+  { id: 'taxonomy', label: 'Brands & categories', description: 'Manage product options' },
+  { id: 'about', label: 'About Us', description: 'Website content' },
+  { id: 'contact', label: 'Business & contact', description: 'Location and contact details' },
+  { id: 'security', label: 'Security', description: 'Admin account' },
+];
 const emptyProduct: ProductForm = {
   title: '',
   brand: '',
@@ -62,8 +70,9 @@ export default function AdminDashboard() {
   const [brandDraft, setBrandDraft] = useState('');
   const [categoryDraft, setCategoryDraft] = useState('');
   const [contact, setContact] = useState<ContactInfo | null>(null);
-  const [activeTab, setActiveTab] = useState<AdminTab>('products');
+  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [showProductForm, setShowProductForm] = useState(false);
   const [productForm, setProductForm] = useState<ProductForm>(emptyProduct);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -162,14 +171,22 @@ export default function AdminDashboard() {
   function startNewProduct() {
     setEditingProductId(null);
     setProductForm(emptyProduct);
+    setShowProductForm(true);
     setErrorMessage('');
     setMessage('');
+  }
+
+  function closeProductForm() {
+    setEditingProductId(null);
+    setProductForm(emptyProduct);
+    setShowProductForm(false);
   }
 
   function startEditingProduct(product: Product) {
     const images = product.images?.length ? product.images : [product.image];
     setEditingProductId(product.id);
     setProductForm({ ...product, image: images[0], images, tagsText: product.tags.join(', ') });
+    setShowProductForm(true);
     setErrorMessage('');
     setMessage('');
   }
@@ -201,6 +218,7 @@ export default function AdminDashboard() {
       await loadContent();
       setProductForm(emptyProduct);
       setEditingProductId(null);
+      setShowProductForm(false);
       setMessage(editingProductId ? 'Product updated.' : 'Product added.');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not save this product.');
@@ -219,7 +237,7 @@ export default function AdminDashboard() {
         await fetch(`/api/admin/products/${product.id}`, { method: 'DELETE' }),
       );
       await loadContent();
-      if (editingProductId === product.id) startNewProduct();
+      if (editingProductId === product.id) closeProductForm();
       setMessage('Product deleted.');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not delete this product.');
@@ -497,211 +515,298 @@ export default function AdminDashboard() {
     );
   }
 
+  const activeSection = adminSections.find((section) => section.id === activeTab) ?? adminSections[0];
+
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-200 sm:px-8">
-      <div className="mx-auto max-w-7xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
+    <div className="min-h-screen bg-slate-950 text-slate-200 lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
+      <aside className="border-b border-slate-800 bg-slate-900/70 lg:sticky lg:top-0 lg:h-screen lg:border-b-0 lg:border-r">
+        <div className="flex items-center justify-between px-5 py-5 lg:block lg:px-6 lg:py-7">
           <div>
-            <Link href="/" className="text-sm font-semibold text-cyan-400 hover:text-cyan-300">← View website</Link>
-            <h1 className="mt-3 text-3xl font-black text-white">SHREEM Admin</h1>
-            <p className="mt-1 text-sm text-slate-400">Edit the live product catalog and showroom information.</p>
+            <p className="text-lg font-black tracking-[0.16em] text-white">SHREEM</p>
+            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-400">Admin workspace</p>
           </div>
-          <button
-            className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold hover:border-cyan-400 hover:text-white disabled:opacity-60"
-            disabled={busy}
-            onClick={handleLogout}
-            type="button"
-          >
-            Sign out
-          </button>
-        </header>
-
-        {(message || errorMessage) && (
-          <div
-            aria-live="polite"
-            className={`mb-6 rounded-lg border p-3 text-sm ${errorMessage ? 'border-red-500/30 bg-red-500/10 text-red-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}
-          >
-            {errorMessage || message}
-          </div>
-        )}
-
-        <nav className="mb-8 flex gap-2 border-b border-slate-800" aria-label="Admin sections">
-          <button
-            aria-current={activeTab === 'products' ? 'page' : undefined}
-            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'products' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
-            onClick={() => setActiveTab('products')}
-            type="button"
-          >
-            Products ({products.length})
-          </button>
-          <button
-            aria-current={activeTab === 'about' ? 'page' : undefined}
-            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'about' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
-            onClick={() => setActiveTab('about')}
-            type="button"
-          >
-            About Us
-          </button>
-          <button
-            aria-current={activeTab === 'contact' ? 'page' : undefined}
-            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'contact' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
-            onClick={() => setActiveTab('contact')}
-            type="button"
-          >
-            Business &amp; contact
-          </button>
-          <button
-            aria-current={activeTab === 'security' ? 'page' : undefined}
-            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'security' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
-            onClick={() => setActiveTab('security')}
-            type="button"
-          >
-            Security
-          </button>
+          <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-300 lg:mt-5 lg:inline-flex">
+            Signed in
+          </span>
+        </div>
+        <nav className="flex gap-2 overflow-x-auto px-3 pb-4 lg:flex-col lg:px-4" aria-label="Admin sections">
+          {adminSections.map((section) => (
+            <button
+              key={section.id}
+              aria-current={activeTab === section.id ? 'page' : undefined}
+              className={`flex min-w-max items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors lg:w-full ${activeTab === section.id ? 'bg-cyan-500/10 text-cyan-200 ring-1 ring-inset ring-cyan-400/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}
+              onClick={() => setActiveTab(section.id)}
+              type="button"
+            >
+              <span>
+                <span className="block text-sm font-semibold">{section.label}</span>
+                <span className={`mt-0.5 hidden text-xs lg:block ${activeTab === section.id ? 'text-cyan-100/60' : 'text-slate-500'}`}>{section.description}</span>
+              </span>
+              {section.id === 'products' && (
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">{products.length}</span>
+              )}
+            </button>
+          ))}
         </nav>
+        <div className="hidden border-t border-slate-800 px-5 py-5 lg:block">
+          <Link href="/" className="text-sm font-semibold text-slate-400 transition-colors hover:text-cyan-300">← View website</Link>
+        </div>
+      </aside>
 
-        {activeTab === 'products' ? (
-          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(320px,.7fr)]">
-            <section>
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-white">Product catalog</h2>
+      <main className="min-w-0 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+        <div className="mx-auto max-w-7xl">
+          <header className="mb-7 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-400">SHREEM / {activeSection.label}</p>
+              <h1 className="mt-2 text-3xl font-black tracking-tight text-white">{activeTab === 'dashboard' ? 'Welcome back' : activeSection.label}</h1>
+              <p className="mt-1 text-sm text-slate-400">Manage your website content and catalog from one place.</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <Link href="/" className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-300 transition-colors hover:border-cyan-400 hover:text-white lg:hidden">
+                View site
+              </Link>
+              <button
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold transition-colors hover:border-red-400/60 hover:text-white disabled:opacity-60"
+                disabled={busy}
+                onClick={handleLogout}
+                type="button"
+              >
+                Sign out
+              </button>
+            </div>
+          </header>
+
+          {(message || errorMessage) && (
+            <div
+              aria-live="polite"
+              className={`mb-6 rounded-xl border p-3.5 text-sm ${errorMessage ? 'border-red-500/30 bg-red-500/10 text-red-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}
+            >
+              {errorMessage || message}
+            </div>
+          )}
+
+        {activeTab === 'dashboard' ? (
+          <div className="space-y-8">
+            <section className="rounded-2xl border border-cyan-400/15 bg-gradient-to-br from-cyan-500/10 via-slate-900/70 to-slate-900/30 p-6 sm:p-8">
+              <p className="text-sm font-semibold text-cyan-300">Your website at a glance</p>
+              <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">What would you like to manage today?</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Update your catalog, organize product options, or refresh the information customers see on your website.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
                 <button
-                  className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-400"
+                  className="rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-400"
+                  onClick={() => {
+                    setActiveTab('products');
+                    startNewProduct();
+                  }}
+                  type="button"
+                >
+                  Add a product
+                </button>
+                <button
+                  className="rounded-lg border border-slate-700 bg-slate-950/30 px-4 py-2.5 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400/50"
+                  onClick={() => setActiveTab('about')}
+                  type="button"
+                >
+                  Edit About Us
+                </button>
+              </div>
+            </section>
+
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Catalog summary">
+              {[
+                { label: 'Total products', value: products.length, detail: 'In your catalog', color: 'text-white' },
+                { label: 'Featured', value: products.filter((product) => product.featured).length, detail: 'Highlighted online', color: 'text-cyan-300' },
+                { label: 'Brands', value: brands.length, detail: 'Available options', color: 'text-violet-300' },
+                { label: 'Categories', value: categories.length, detail: 'Available options', color: 'text-emerald-300' },
+              ].map((stat) => (
+                <article key={stat.label} className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+                  <p className="text-sm font-medium text-slate-400">{stat.label}</p>
+                  <p className={`mt-3 text-3xl font-bold ${stat.color}`}>{stat.value}</p>
+                  <p className="mt-1 text-xs text-slate-500">{stat.detail}</p>
+                </article>
+              ))}
+            </section>
+
+            <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+                <div>
+                  <h2 className="font-bold text-white">Products at a glance</h2>
+                  <p className="mt-1 text-xs text-slate-500">Quick access to your products</p>
+                </div>
+                <button className="text-sm font-semibold text-cyan-300 hover:text-cyan-200" onClick={() => setActiveTab('products')} type="button">
+                  View all products →
+                </button>
+              </div>
+              {products.slice(0, 4).map((product) => (
+                <div key={product.id} className="flex items-center gap-3 border-b border-slate-800/70 px-5 py-3 last:border-0">
+                  <Image alt="" className="h-12 w-14 rounded-lg bg-white object-contain p-1" height={48} src={product.image} unoptimized width={56} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-white">{product.title}</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">{product.brand} · {product.category}</p>
+                  </div>
+                  {product.featured && <span className="rounded-full bg-cyan-500/10 px-2.5 py-1 text-xs font-medium text-cyan-300">Featured</span>}
+                  <button className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold hover:border-cyan-400 hover:text-white" onClick={() => { setActiveTab('products'); startEditingProduct(product); }} type="button">
+                    Edit
+                  </button>
+                </div>
+              ))}
+              {!products.length && <p className="px-5 py-8 text-center text-sm text-slate-500">No products in the catalog yet.</p>}
+            </section>
+          </div>
+        ) : activeTab === 'products' ? (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-white">{showProductForm ? (editingProductId ? 'Edit product' : 'Add a product') : 'Product catalog'}</h2>
+                <p className="mt-1 text-sm text-slate-400">
+                  {showProductForm ? 'Enter product details and photos, then save to publish.' : `${products.length} product${products.length === 1 ? '' : 's'} in your catalog`}
+                </p>
+              </div>
+              {showProductForm ? (
+                <button className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold hover:border-cyan-400 hover:text-white" onClick={closeProductForm} type="button">
+                  ← Back to products
+                </button>
+              ) : (
+                <button
+                  className="rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-400"
                   onClick={startNewProduct}
                   type="button"
                 >
-                  Add product
+                  + Add product
                 </button>
-              </div>
-              <div className="space-y-3">
-                {products.map((product) => (
-                  <article key={product.id} className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                    <Image
-                      alt=""
-                      className="h-20 w-24 rounded-lg bg-white object-contain p-1"
-                      height={80}
-                      src={product.image}
-                      unoptimized
-                      width={96}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold text-white">{product.title}</p>
-                      <p className="mt-1 text-sm text-slate-400">{product.brand} · {product.category} · {product.tags.length} tags · {product.images?.length ?? 1} photos</p>
-                      {product.featured && <span className="mt-2 inline-block rounded-full bg-cyan-500/15 px-2 py-1 text-xs font-semibold text-cyan-300">Featured</span>}
+              )}
+            </div>
+
+            {showProductForm ? (
+              <form onSubmit={saveProduct} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-7">
+                <div className="grid gap-8 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)]">
+                  <section className="space-y-5">
+                    <div>
+                      <h3 className="font-bold text-white">Product information</h3>
+                      <p className="mt-1 text-sm text-slate-500">Add the details customers will see in the catalog.</p>
                     </div>
+                    <label className={labelClass}>
+                      Product name
+                      <input className={inputClass} maxLength={120} onChange={(event) => setProductForm({ ...productForm, title: event.target.value })} required value={productForm.title} />
+                    </label>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className={labelClass}>
+                        Brand
+                        <select className={inputClass} onChange={(event) => setProductForm({ ...productForm, brand: event.target.value })} required value={productForm.brand}>
+                          <option value="">Select a brand</option>
+                          {brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+                        </select>
+                      </label>
+                      <label className={labelClass}>
+                        Category
+                        <select className={inputClass} onChange={(event) => setProductForm({ ...productForm, category: event.target.value })} required value={productForm.category}>
+                          <option value="">Select a category</option>
+                          {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <label className={labelClass}>
+                      Description
+                      <textarea className={`${inputClass} min-h-32 resize-y`} maxLength={1500} onChange={(event) => setProductForm({ ...productForm, description: event.target.value })} required value={productForm.description} />
+                    </label>
+                    <label className={labelClass}>
+                      Tags <span className="font-normal text-slate-500">(separate with commas)</span>
+                      <input className={inputClass} onChange={(event) => setProductForm({ ...productForm, tagsText: event.target.value })} value={productForm.tagsText} />
+                    </label>
+                  </section>
+
+                  <section className="space-y-5">
+                    <div>
+                      <h3 className="font-bold text-white">Product photos</h3>
+                      <p className="mt-1 text-sm text-slate-500">Up to 10 images, 5 MB each. The first image is the main photo.</p>
+                    </div>
+                    <label className={labelClass}>
+                      Upload images
+                      <input accept="image/jpeg,image/png,image/webp,image/gif" className={`${inputClass} file:mr-3 file:rounded-md file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white`} disabled={busy || productForm.images.length >= 10} multiple onChange={(event) => void uploadImages(event)} type="file" />
+                    </label>
+                    {productForm.images.length > 0 ? (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {productForm.images.map((image, index) => (
+                          <div key={image} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                            <Image alt={`Product photo ${index + 1} preview`} className="h-32 w-full rounded-lg bg-white object-contain p-1" height={128} src={image} unoptimized width={240} />
+                            <p className="mt-2 text-xs font-semibold text-slate-300">Photo {index + 1}{index === 0 ? ' · Main photo' : ''}</p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {index > 0 && (
+                                <button aria-label={`Set photo ${index + 1} as main photo`} className="rounded border border-slate-700 px-2 py-1 text-xs hover:border-cyan-400" onClick={() => makePrimaryImage(image)} type="button">
+                                  Make main
+                                </button>
+                              )}
+                              <button aria-label={`Remove photo ${index + 1}`} className="rounded border border-red-900 px-2 py-1 text-xs text-red-300 hover:border-red-500" onClick={() => removeProductImage(image)} type="button">
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
+                        Upload at least one product photo to continue.
+                      </p>
+                    )}
+                  </section>
+                </div>
+
+                <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800 pt-5">
+                  <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-slate-200">
+                    <input checked={productForm.featured} className="h-4 w-4 accent-cyan-400" onChange={(event) => setProductForm({ ...productForm, featured: event.target.checked })} type="checkbox" />
+                    Feature this product on the website
+                  </label>
+                  <div className="flex w-full gap-3 sm:w-auto">
+                    <button className="flex-1 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold hover:border-slate-500 sm:flex-none" disabled={busy} onClick={closeProductForm} type="button">
+                      Cancel
+                    </button>
+                    <button className="flex-1 rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-400 disabled:opacity-60 sm:flex-none" disabled={busy || productForm.images.length === 0} type="submit">
+                      {busy ? 'Saving…' : editingProductId ? 'Save changes' : 'Add product'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            ) : (
+              <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
+                {products.map((product) => (
+                  <article key={product.id} className="flex flex-wrap items-center gap-4 border-b border-slate-800/80 p-4 last:border-0 sm:px-5">
+                    <Image alt="" className="h-16 w-20 shrink-0 rounded-lg bg-white object-contain p-1" height={64} src={product.image} unoptimized width={80} />
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="truncate font-semibold text-white">{product.title}</p>
+                      <p className="mt-1 truncate text-sm text-slate-400">{product.brand} <span className="px-1 text-slate-600">/</span> {product.category}</p>
+                      <p className="mt-1 text-xs text-slate-500">{product.tags.length} tags · {product.images?.length ?? 1} photos</p>
+                    </div>
+                    {product.featured && <span className="rounded-full bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-300">Featured</span>}
                     <div className="flex gap-2">
-                      <button
-                        className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold hover:border-cyan-400 hover:text-white"
-                        onClick={() => startEditingProduct(product)}
-                        type="button"
-                      >
+                      <button className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold transition-colors hover:border-cyan-400 hover:text-white" onClick={() => startEditingProduct(product)} type="button">
                         Edit
                       </button>
-                      <button
-                        className="rounded-lg border border-red-900 px-3 py-2 text-sm font-semibold text-red-300 hover:border-red-500 disabled:opacity-60"
-                        disabled={busy}
-                        onClick={() => void deleteProduct(product)}
-                        type="button"
-                      >
+                      <button className="rounded-lg border border-red-900/70 px-3 py-2 text-sm font-semibold text-red-300 transition-colors hover:border-red-500 disabled:opacity-60" disabled={busy} onClick={() => void deleteProduct(product)} type="button">
                         Delete
                       </button>
                     </div>
                   </article>
                 ))}
-              </div>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                {renderOptionManager('brands', 'Brands', brands, brandDraft, setBrandDraft)}
-                {renderOptionManager('categories', 'Categories', categories, categoryDraft, setCategoryDraft)}
-              </div>
-            </section>
-
-            <form onSubmit={saveProduct} className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
-              <div>
-                <h2 className="text-xl font-bold text-white">{editingProductId ? 'Edit product' : 'Add a product'}</h2>
-                <p className="mt-1 text-sm text-slate-400">Featured products receive a badge and visual emphasis on the website.</p>
-              </div>
-              <label className={labelClass}>
-                Product name
-                <input className={inputClass} maxLength={120} onChange={(event) => setProductForm({ ...productForm, title: event.target.value })} required value={productForm.title} />
-              </label>
-              <label className={labelClass}>
-                Brand
-                <select className={inputClass} onChange={(event) => setProductForm({ ...productForm, brand: event.target.value })} required value={productForm.brand}>
-                  <option value="">Select a brand</option>
-                  {brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
-                </select>
-              </label>
-              <label className={labelClass}>
-                Category
-                <select className={inputClass} onChange={(event) => setProductForm({ ...productForm, category: event.target.value })} required value={productForm.category}>
-                  <option value="">Select a category</option>
-                  {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-                </select>
-              </label>
-              <label className={labelClass}>
-                Description
-                <textarea className={`${inputClass} min-h-28 resize-y`} maxLength={1500} onChange={(event) => setProductForm({ ...productForm, description: event.target.value })} required value={productForm.description} />
-              </label>
-              <label className={labelClass}>
-                Tags <span className="font-normal text-slate-500">(separate with commas)</span>
-                <input className={inputClass} onChange={(event) => setProductForm({ ...productForm, tagsText: event.target.value })} value={productForm.tagsText} />
-              </label>
-              <label className={labelClass}>
-                Product photos <span className="font-normal text-slate-500">(up to 10 photos)</span>
-                <input accept="image/jpeg,image/png,image/webp,image/gif" className={`${inputClass} file:mr-3 file:rounded-md file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white`} disabled={busy || productForm.images.length >= 10} multiple onChange={(event) => void uploadImages(event)} type="file" />
-              </label>
-              <p className="-mt-3 text-xs text-slate-500">JPEG, PNG, WebP, or GIF; maximum 5 MB per photo. The first photo is the main product image.</p>
-              {productForm.images.length > 0 ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {productForm.images.map((image, index) => (
-                    <div key={image} className="rounded-lg border border-slate-800 p-3">
-                      <Image alt={`Product photo ${index + 1} preview`} className="h-32 w-full rounded bg-white object-contain p-1" height={128} src={image} unoptimized width={240} />
-                      <p className="mt-2 text-xs font-semibold text-slate-300">
-                        Photo {index + 1}{index === 0 ? ' · Main photo' : ''}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {index > 0 && (
-                          <button
-                            aria-label={`Set photo ${index + 1} as main photo`}
-                            className="rounded border border-slate-700 px-2 py-1 text-xs hover:border-cyan-400"
-                            onClick={() => makePrimaryImage(image)}
-                            type="button"
-                          >
-                            Make main
-                          </button>
-                        )}
-                        <button
-                          aria-label={`Remove photo ${index + 1}`}
-                          className="rounded border border-red-900 px-2 py-1 text-xs text-red-300 hover:border-red-500"
-                          onClick={() => removeProductImage(image)}
-                          type="button"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="rounded-lg border border-dashed border-slate-700 p-4 text-sm text-slate-400">
-                  Upload at least one product photo to save this product.
-                </p>
-              )}
-              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-3 text-sm font-medium text-cyan-100">
-                <input checked={productForm.featured} className="h-4 w-4 accent-cyan-400" onChange={(event) => setProductForm({ ...productForm, featured: event.target.checked })} type="checkbox" />
-                Highlight this product on the website
-              </label>
-              <div className="flex gap-3">
-                <button className="flex-1 rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60" disabled={busy || productForm.images.length === 0} type="submit">
-                  {busy ? 'Saving…' : editingProductId ? 'Save changes' : 'Add product'}
-                </button>
-                {editingProductId && (
-                  <button className="rounded-lg border border-slate-700 px-4 py-3 font-semibold hover:text-white" onClick={startNewProduct} type="button">
-                    Cancel
-                  </button>
+                {!products.length && (
+                  <div className="px-6 py-14 text-center">
+                    <h3 className="font-semibold text-white">Your catalog is empty</h3>
+                    <p className="mt-1 text-sm text-slate-400">Add your first product to get started.</p>
+                    <button className="mt-4 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-bold text-slate-950" onClick={startNewProduct} type="button">Add product</button>
+                  </div>
                 )}
-              </div>
-            </form>
+              </section>
+            )}
+          </div>
+        ) : activeTab === 'taxonomy' ? (
+          <div>
+            <div className="mb-6">
+              <h2 className="text-xl font-bold text-white">Product options</h2>
+              <p className="mt-1 text-sm text-slate-400">Keep the brand and category choices used throughout your catalog organized.</p>
+            </div>
+            <div className="grid items-start gap-5 xl:grid-cols-2">
+              {renderOptionManager('brands', 'Brands', brands, brandDraft, setBrandDraft)}
+              {renderOptionManager('categories', 'Categories', categories, categoryDraft, setCategoryDraft)}
+            </div>
           </div>
         ) : activeTab === 'about' ? (
           <form onSubmit={saveAbout} className="max-w-4xl space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
@@ -843,5 +948,6 @@ export default function AdminDashboard() {
         )}
       </div>
     </main>
+    </div>
   );
 }
