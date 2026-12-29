@@ -243,7 +243,21 @@ export function isSameOriginRequest(request: Request) {
   if (!origin) return true;
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const originUrl = new URL(origin);
+    if (originUrl.username || originUrl.password) return false;
+
+    const requestUrl = new URL(request.url);
+    const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0].trim();
+    const host = forwardedHost || request.headers.get('host')?.trim() || requestUrl.host;
+    const forwardedProtocol = request.headers.get('x-forwarded-proto')?.split(',')[0].trim().toLowerCase();
+    const protocol = forwardedProtocol
+      ? `${forwardedProtocol.replace(/:$/, '')}:`
+      : process.env.NODE_ENV === 'production'
+        ? 'https:'
+        : requestUrl.protocol;
+
+    if (protocol !== 'http:' && protocol !== 'https:') return false;
+    return originUrl.origin === new URL(`${protocol}//${host}`).origin;
   } catch {
     return false;
   }
