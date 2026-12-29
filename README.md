@@ -1,114 +1,54 @@
-# Software Developer Portfolio Website
+# SHREEM Sewing Machine Co.
 
-A modern, responsive portfolio website built with Next.js, TypeScript, and Tailwind CSS. Perfect for showcasing your projects, skills, and professional experience.
+The SHREEM Sewing Machine Co. website is built with Next.js 16, React, TypeScript, and Tailwind CSS. Its `/admin` area manages the live product catalog and showroom contact information.
 
-## Features
-
-- **Modern Design**: Beautiful dark theme with gradient accents and smooth animations
-- **Fully Responsive**: Works great on mobile, tablet, and desktop
-- **Hero Section**: Eye-catching introduction with call-to-action buttons
-- **About Section**: Professional background and expertise overview
-- **Skills Section**: Organized by category (Frontend, Backend, Tools)
-- **Projects Section**: Showcase your work with descriptions and tags
-- **Contact Section**: Contact information and message form
-
-## Getting Started
-
-### Development
+## Local development
 
 ```bash
+npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000). The development-only admin login is:
 
-### Production Build
+- URL: `http://localhost:3000/admin`
+- Username: `admin`
+- Password: `SewingAdmin2026!`
 
-```bash
-npm run build
-npm start
-```
+These fallback credentials are disabled in production. Do not use them on a public deployment.
 
-### Linting
+## Admin features
+
+- Add, edit, and delete products; assign brand/category, description, and tags.
+- Upload up to 10 JPEG, PNG, WebP, or GIF photos per product (5 MB each), choose the main photo, and let visitors switch between photos on each product card.
+- Mark products as featured; featured items are emphasized on the public catalog.
+- Edit the showroom address, phone, WhatsApp, email, Instagram, opening hours, and Google Maps links.
+- Change the admin password from the **Security** tab; changing it signs out active sessions.
+
+Changes are saved on the server and appear on the public site without a rebuild.
+
+## Data storage
+
+This project does **not** use a SQL database, so there are no database tables or database dashboard. It stores editable site content in `site-content.json` inside `SITE_DATA_DIR` (default: `./data/site-content.json`). Product records are in the `products` array, and showroom details are in the `contact` object. Uploaded images are in the sibling `uploads/` directory; admin credentials are stored separately as a salted hash in `admin-credentials.json`.
+
+On Hostinger, use File Manager or SSH to open the directory configured by `SITE_DATA_DIR`. The initial product list in `src/lib/site-content.ts` is only used to create `site-content.json` the first time; the public pages read the saved file afterward, including the homepage hero image and the catalog. You can also view and edit products and contact details from `/admin`.
+
+## Hostinger deployment
+
+Deploy this as a persistent Node.js application, using Node.js 22 or newer and the `npm run build` / `npm start` commands. The application needs a writable, persistent directory for its content file and uploaded images. In Hostinger's Node.js application environment settings, configure:
+
+- `NODE_ENV=production`
+- `ADMIN_USERNAME` — your chosen admin username
+- `ADMIN_PASSWORD` — a unique password with at least 12 characters
+- `ADMIN_SESSION_SECRET` — a secret with at least 32 characters (generate one with `openssl rand -base64 48`)
+- `SITE_DATA_DIR` — an absolute path to a persistent, writable directory, for example `/home/your-user/shreem-site-data`
+
+Keep `SITE_DATA_DIR` the same across restarts and deployments. The app creates `site-content.json`, `admin-credentials.json`, and an `uploads/` folder there on first run. `ADMIN_USERNAME` and `ADMIN_PASSWORD` initialize the first admin account; after that, password changes made in the Security tab are stored as salted password hashes in `admin-credentials.json`. Back up this directory; it contains your edited content, admin credentials hash, and uploaded images. Do not store it in a deployment folder that Hostinger replaces during redeploys, and do not commit production credentials.
+
+## Commands
 
 ```bash
 npm run lint
+npm run build
+npm start
 ```
-
-## Customization Guide
-
-### Update Personal Information
-
-**`src/components/Hero.tsx`**: Replace "Your Name", headline, and description
-
-**`src/components/About.tsx`**: Update about text, replace emoji, customize expertise list
-
-**`src/components/Contact.tsx`**: Update email, location, and social media links
-
-### Update Skills
-
-**`src/components/Skills.tsx`**:
-```typescript
-const skills = [
-  {
-    category: 'Your Category',
-    items: ['Skill 1', 'Skill 2', 'Skill 3']
-  },
-];
-```
-
-### Update Projects
-
-**`src/components/Projects.tsx`**:
-```typescript
-const projects = [
-  {
-    title: 'Your Project Title',
-    description: 'Project description...',
-    tags: ['Tag1', 'Tag2', 'Tag3'],
-    link: 'https://your-project-link.com'
-  },
-];
-```
-
-## Project Structure
-
-```
-src/
-├── app/
-│   ├── layout.tsx
-│   ├── page.tsx
-│   └── globals.css
-├── components/
-│   ├── Hero.tsx
-│   ├── About.tsx
-│   ├── Skills.tsx
-│   ├── Projects.tsx
-│   └── Contact.tsx
-```
-
-## Tech Stack
-
-- Next.js 16 with App Router
-- TypeScript
-- Tailwind CSS
-- ESLint
-
-## Deployment
-
-### Vercel (Recommended)
-1. Push to GitHub
-2. Visit [vercel.com](https://vercel.com)
-3. Connect your repository
-4. Deploy automatically
-
-### Other Options
-- Netlify
-- AWS Amplify
-- Self-hosted
-
-## Learn More
-
-- [Next.js Documentation](https://nextjs.org/docs)
-- [Tailwind CSS Documentation](https://tailwindcss.com/docs)
-- [TypeScript Documentation](https://www.typescriptlang.org/docs)

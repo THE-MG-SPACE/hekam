@@ -4,8 +4,15 @@ import Hero from '@/components/Hero';
 import Catalog from '@/components/Catalog';
 import About from '@/components/About';
 import Contact from '@/components/Contact';
+import { readSiteContent } from '@/lib/site-content';
+import { connection } from 'next/server';
 
-export default function Home() {
+export default async function Home() {
+  await connection();
+  const { products, contact } = await readSiteContent();
+  const heroProduct = products.find((product) => product.featured) ?? products[0];
+  const telephoneLink = `tel:${contact.phone.replace(/[^\d+]/g, '')}`;
+
   return (
     <main className="min-h-screen bg-slate-950">
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-slate-950/95 backdrop-blur-md">
@@ -34,17 +41,17 @@ export default function Home() {
             <a href="#contact" className="hover:text-cyan-400">Contact</a>
           </div>
           <a
-            href="tel:+919558700774"
+            href={telephoneLink}
             className="rounded-md bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-400"
           >
             Call Now
           </a>
         </nav>
       </header>
-      <Hero />
-      <Catalog />
+      <Hero phone={contact.phone} telephoneLink={telephoneLink} product={heroProduct} />
+      <Catalog products={products} />
       <About />
-      <Contact />
+      <Contact contact={contact} />
     </main>
   );
 }

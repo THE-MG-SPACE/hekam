@@ -1,0 +1,662 @@
+'use client';
+
+import Image from 'next/image';
+import Link from 'next/link';
+import { useCallback, useEffect, useState, type FormEvent, type ChangeEvent } from 'react';
+
+import type { ContactInfo, Product, SiteContent } from '@/types/site';
+
+type AdminTab = 'products' | 'contact' | 'security';
+type ProductForm = Omit<Product, 'id'> & { images: string[]; tagsText: string };
+
+const inputClass = 'mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400';
+const labelClass = 'block text-sm font-medium text-slate-300';
+const emptyProduct: ProductForm = {
+  title: '',
+  brand: '',
+  description: '',
+  tags: [],
+  images: [],
+  tagsText: '',
+  image: '',
+  featured: false,
+};
+
+async function responseJson<T>(response: Response): Promise<T> {
+  let result: unknown;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`The server returned an invalid response (${response.status}).`);
+  }
+
+  if (!response.ok) {
+    const message = typeof result === 'object' && result !== null && 'error' in result && typeof result.error === 'string'
+      ? result.error
+      : `Request failed (${response.status}).`;
+    throw new Error(message);
+  }
+  return result as T;
+}
+
+export default function AdminDashboard() {
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [currentAdminPassword, setCurrentAdminPassword] = useState('');
+  const [newAdminPassword, setNewAdminPassword] = useState('');
+  const [confirmAdminPassword, setConfirmAdminPassword] = useState('');
+  const [products, setProducts] = useState<Product[]>([]);
+  const [contact, setContact] = useState<ContactInfo | null>(null);
+  const [activeTab, setActiveTab] = useState<AdminTab>('products');
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productForm, setProductForm] = useState<ProductForm>(emptyProduct);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+
+  const loadContent = useCallback(async () => {
+    const content = await responseJson<SiteContent>(
+      await fetch('/api/admin/content', { cache: 'no-store' }),
+    );
+    setProducts(content.products);
+    setContact(content.contact);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function checkSession() {
+      try {
+        const status = await responseJson<{ authenticated: boolean }>(
+          await fetch('/api/admin/auth', { cache: 'no-store' }),
+        );
+        if (active && status.authenticated) {
+          await loadContent();
+          if (active) setAuthenticated(true);
+        }
+      } catch (error) {
+        if (active) setErrorMessage(error instanceof Error ? error.message : 'Could not check the admin session.');
+      } finally {
+        if (active) setCheckingSession(false);
+      }
+    }
+
+    void checkSession();
+    return () => {
+      active = false;
+    };
+  }, [loadContent]);
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setErrorMessage('');
+    setMessage('');
+    try {
+      await responseJson(
+        await fetch('/api/admin/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        }),
+      );
+      await loadContent();
+      setAuthenticated(true);
+      setPassword('');
+      setMessage('Signed in. Your site content is ready to manage.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not sign in.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      await responseJson(
+        await fetch('/api/admin/auth', { method: 'DELETE' }),
+      );
+      setAuthenticated(false);
+      setProducts([]);
+      setContact(null);
+      setMessage('Signed out.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not sign out.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startNewProduct() {
+    setEditingProductId(null);
+    setProductForm(emptyProduct);
+    setErrorMessage('');
+    setMessage('');
+  }
+
+  function startEditingProduct(product: Product) {
+    const images = product.images?.length ? product.images : [product.image];
+    setEditingProductId(product.id);
+    setProductForm({ ...product, image: images[0], images, tagsText: product.tags.join(', ') });
+    setErrorMessage('');
+    setMessage('');
+  }
+
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setErrorMessage('');
+    setMessage('');
+    const product = {
+      title: productForm.title,
+      brand: productForm.brand,
+      description: productForm.description,
+      tags: productForm.tagsText.split(/[,\n]/).map((tag) => tag.trim()).filter(Boolean),
+      image: productForm.images[0] ?? '',
+      images: productForm.images,
+      featured: productForm.featured,
+    };
+
+    try {
+      await responseJson(
+        await fetch(editingProductId ? `/api/admin/products/${editingProductId}` : '/api/admin/products', {
+          method: editingProductId ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(product),
+        }),
+      );
+      await loadContent();
+      setProductForm(emptyProduct);
+      setEditingProductId(null);
+      setMessage(editingProductId ? 'Product updated.' : 'Product added.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not save this product.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteProduct(product: Product) {
+    if (!window.confirm(`Delete "${product.title}" from the catalog?`)) return;
+    setBusy(true);
+    setErrorMessage('');
+    setMessage('');
+    try {
+      await responseJson(
+        await fetch(`/api/admin/products/${product.id}`, { method: 'DELETE' }),
+      );
+      await loadContent();
+      if (editingProductId === product.id) startNewProduct();
+      setMessage('Product deleted.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not delete this product.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadImages(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const files = Array.from(input.files ?? []);
+    if (!files.length) return;
+
+    setBusy(true);
+    setErrorMessage('');
+    setMessage('');
+    let uploadedCount = 0;
+    try {
+      for (const file of files) {
+        if (productForm.images.length + uploadedCount >= 10) {
+          setErrorMessage('Each product can have up to 10 photos.');
+          break;
+        }
+
+        const formData = new FormData();
+        formData.set('file', file);
+        const result = await responseJson<{ image: string }>(
+          await fetch('/api/admin/upload', { method: 'POST', body: formData }),
+        );
+        setProductForm((current) => {
+          const images = [...current.images, result.image];
+          return { ...current, image: current.image || result.image, images };
+        });
+        uploadedCount += 1;
+      }
+      if (uploadedCount) setMessage(`${uploadedCount} photo${uploadedCount === 1 ? '' : 's'} uploaded. Save the product to publish changes.`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not upload the selected photos.');
+    } finally {
+      input.value = '';
+      setBusy(false);
+    }
+  }
+
+  function makePrimaryImage(image: string) {
+    setProductForm((current) => ({
+      ...current,
+      image,
+      images: [image, ...current.images.filter((currentImage) => currentImage !== image)],
+    }));
+  }
+
+  function removeProductImage(image: string) {
+    setProductForm((current) => {
+      const images = current.images.filter((currentImage) => currentImage !== image);
+      return { ...current, image: images[0] ?? '', images };
+    });
+  }
+
+  async function saveContact(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!contact) return;
+    setBusy(true);
+    setErrorMessage('');
+    setMessage('');
+    try {
+      const result = await responseJson<{ contact: ContactInfo }>(
+        await fetch('/api/admin/contact', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(contact),
+        }),
+      );
+      setContact(result.contact);
+      setMessage('Business and contact details saved.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not save contact details.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage('');
+    setMessage('');
+    if (newAdminPassword !== confirmAdminPassword) {
+      setErrorMessage('New password and confirmation do not match.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await responseJson(
+        await fetch('/api/admin/password', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            currentPassword: currentAdminPassword,
+            newPassword: newAdminPassword,
+          }),
+        }),
+      );
+      setAuthenticated(false);
+      setCurrentAdminPassword('');
+      setNewAdminPassword('');
+      setConfirmAdminPassword('');
+      setMessage('Password changed. Sign in again with your new password.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not change your password.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (checkingSession) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-slate-950 px-6 text-slate-300">
+        Checking admin session…
+      </main>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-slate-950 px-6 py-12">
+        <form onSubmit={handleLogin} className="w-full max-w-md rounded-2xl border border-cyan-500/20 bg-slate-900 p-8 shadow-2xl">
+          <Link href="/" className="text-sm font-semibold text-cyan-400 hover:text-cyan-300">← Back to website</Link>
+          <p className="mb-2 mt-8 text-sm font-bold uppercase tracking-[0.2em] text-cyan-400">SHREEM Admin</p>
+          <h1 className="mb-2 text-3xl font-bold text-white">Sign in</h1>
+          <p className="mb-7 text-sm leading-relaxed text-slate-400">Manage the product catalog, featured products, images, and showroom details.</p>
+          {message && <p role="status" className="mb-5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">{message}</p>}
+          <label className={labelClass}>
+            Username
+            <input
+              autoComplete="username"
+              className={inputClass}
+              onChange={(event) => setUsername(event.target.value)}
+              required
+              value={username}
+            />
+          </label>
+          <label className={`${labelClass} mt-5 block`}>
+            Password
+            <input
+              autoComplete="current-password"
+              className={inputClass}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </label>
+          {errorMessage && <p role="alert" className="mt-5 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">{errorMessage}</p>}
+          <button
+            className="mt-7 w-full rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={busy}
+            type="submit"
+          >
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-200 sm:px-8">
+      <div className="mx-auto max-w-7xl">
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
+          <div>
+            <Link href="/" className="text-sm font-semibold text-cyan-400 hover:text-cyan-300">← View website</Link>
+            <h1 className="mt-3 text-3xl font-black text-white">SHREEM Admin</h1>
+            <p className="mt-1 text-sm text-slate-400">Edit the live product catalog and showroom information.</p>
+          </div>
+          <button
+            className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold hover:border-cyan-400 hover:text-white disabled:opacity-60"
+            disabled={busy}
+            onClick={handleLogout}
+            type="button"
+          >
+            Sign out
+          </button>
+        </header>
+
+        {(message || errorMessage) && (
+          <div
+            aria-live="polite"
+            className={`mb-6 rounded-lg border p-3 text-sm ${errorMessage ? 'border-red-500/30 bg-red-500/10 text-red-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}
+          >
+            {errorMessage || message}
+          </div>
+        )}
+
+        <nav className="mb-8 flex gap-2 border-b border-slate-800" aria-label="Admin sections">
+          <button
+            aria-current={activeTab === 'products' ? 'page' : undefined}
+            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'products' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
+            onClick={() => setActiveTab('products')}
+            type="button"
+          >
+            Products ({products.length})
+          </button>
+          <button
+            aria-current={activeTab === 'contact' ? 'page' : undefined}
+            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'contact' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
+            onClick={() => setActiveTab('contact')}
+            type="button"
+          >
+            Business &amp; contact
+          </button>
+          <button
+            aria-current={activeTab === 'security' ? 'page' : undefined}
+            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'security' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
+            onClick={() => setActiveTab('security')}
+            type="button"
+          >
+            Security
+          </button>
+        </nav>
+
+        {activeTab === 'products' ? (
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(320px,.7fr)]">
+            <section>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-xl font-bold text-white">Product catalog</h2>
+                <button
+                  className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-400"
+                  onClick={startNewProduct}
+                  type="button"
+                >
+                  Add product
+                </button>
+              </div>
+              <div className="space-y-3">
+                {products.map((product) => (
+                  <article key={product.id} className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+                    <Image
+                      alt=""
+                      className="h-20 w-24 rounded-lg bg-white object-contain p-1"
+                      height={80}
+                      src={product.image}
+                      unoptimized
+                      width={96}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-white">{product.title}</p>
+                      <p className="mt-1 text-sm text-slate-400">{product.brand} · {product.tags.length} tags · {product.images?.length ?? 1} photos</p>
+                      {product.featured && <span className="mt-2 inline-block rounded-full bg-cyan-500/15 px-2 py-1 text-xs font-semibold text-cyan-300">Featured</span>}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold hover:border-cyan-400 hover:text-white"
+                        onClick={() => startEditingProduct(product)}
+                        type="button"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="rounded-lg border border-red-900 px-3 py-2 text-sm font-semibold text-red-300 hover:border-red-500 disabled:opacity-60"
+                        disabled={busy}
+                        onClick={() => void deleteProduct(product)}
+                        type="button"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <form onSubmit={saveProduct} className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+              <div>
+                <h2 className="text-xl font-bold text-white">{editingProductId ? 'Edit product' : 'Add a product'}</h2>
+                <p className="mt-1 text-sm text-slate-400">Featured products receive a badge and visual emphasis on the website.</p>
+              </div>
+              <label className={labelClass}>
+                Product name
+                <input className={inputClass} maxLength={120} onChange={(event) => setProductForm({ ...productForm, title: event.target.value })} required value={productForm.title} />
+              </label>
+              <label className={labelClass}>
+                Brand / category
+                <input className={inputClass} maxLength={60} onChange={(event) => setProductForm({ ...productForm, brand: event.target.value })} required value={productForm.brand} />
+              </label>
+              <label className={labelClass}>
+                Description
+                <textarea className={`${inputClass} min-h-28 resize-y`} maxLength={1500} onChange={(event) => setProductForm({ ...productForm, description: event.target.value })} required value={productForm.description} />
+              </label>
+              <label className={labelClass}>
+                Tags <span className="font-normal text-slate-500">(separate with commas)</span>
+                <input className={inputClass} onChange={(event) => setProductForm({ ...productForm, tagsText: event.target.value })} value={productForm.tagsText} />
+              </label>
+              <label className={labelClass}>
+                Product photos <span className="font-normal text-slate-500">(up to 10 photos)</span>
+                <input accept="image/jpeg,image/png,image/webp,image/gif" className={`${inputClass} file:mr-3 file:rounded-md file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white`} disabled={busy || productForm.images.length >= 10} multiple onChange={(event) => void uploadImages(event)} type="file" />
+              </label>
+              <p className="-mt-3 text-xs text-slate-500">JPEG, PNG, WebP, or GIF; maximum 5 MB per photo. The first photo is the main product image.</p>
+              {productForm.images.length > 0 ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {productForm.images.map((image, index) => (
+                    <div key={image} className="rounded-lg border border-slate-800 p-3">
+                      <Image alt={`Product photo ${index + 1} preview`} className="h-32 w-full rounded bg-white object-contain p-1" height={128} src={image} unoptimized width={240} />
+                      <p className="mt-2 text-xs font-semibold text-slate-300">
+                        Photo {index + 1}{index === 0 ? ' · Main photo' : ''}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {index > 0 && (
+                          <button
+                            aria-label={`Set photo ${index + 1} as main photo`}
+                            className="rounded border border-slate-700 px-2 py-1 text-xs hover:border-cyan-400"
+                            onClick={() => makePrimaryImage(image)}
+                            type="button"
+                          >
+                            Make main
+                          </button>
+                        )}
+                        <button
+                          aria-label={`Remove photo ${index + 1}`}
+                          className="rounded border border-red-900 px-2 py-1 text-xs text-red-300 hover:border-red-500"
+                          onClick={() => removeProductImage(image)}
+                          type="button"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-lg border border-dashed border-slate-700 p-4 text-sm text-slate-400">
+                  Upload at least one product photo to save this product.
+                </p>
+              )}
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-3 text-sm font-medium text-cyan-100">
+                <input checked={productForm.featured} className="h-4 w-4 accent-cyan-400" onChange={(event) => setProductForm({ ...productForm, featured: event.target.checked })} type="checkbox" />
+                Highlight this product on the website
+              </label>
+              <div className="flex gap-3">
+                <button className="flex-1 rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60" disabled={busy || productForm.images.length === 0} type="submit">
+                  {busy ? 'Saving…' : editingProductId ? 'Save changes' : 'Add product'}
+                </button>
+                {editingProductId && (
+                  <button className="rounded-lg border border-slate-700 px-4 py-3 font-semibold hover:text-white" onClick={startNewProduct} type="button">
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        ) : activeTab === 'contact' ? (
+          contact && (
+            <form onSubmit={saveContact} className="grid gap-8 lg:grid-cols-2">
+              <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+                <div>
+                  <h2 className="text-xl font-bold text-white">Showroom details</h2>
+                  <p className="mt-1 text-sm text-slate-400">These values are used in the contact section and call buttons.</p>
+                </div>
+                <label className={labelClass}>
+                  Address
+                  <textarea className={`${inputClass} min-h-28 resize-y`} maxLength={1000} onChange={(event) => setContact({ ...contact, address: event.target.value })} required value={contact.address} />
+                </label>
+                <label className={labelClass}>
+                  Phone number
+                  <input className={inputClass} maxLength={32} onChange={(event) => setContact({ ...contact, phone: event.target.value })} required value={contact.phone} />
+                </label>
+                <label className={labelClass}>
+                  WhatsApp number <span className="font-normal text-slate-500">(include country code)</span>
+                  <input className={inputClass} maxLength={32} onChange={(event) => setContact({ ...contact, whatsapp: event.target.value })} required value={contact.whatsapp} />
+                </label>
+                <label className={labelClass}>
+                  Email
+                  <input className={inputClass} maxLength={254} onChange={(event) => setContact({ ...contact, email: event.target.value })} type="email" value={contact.email} />
+                </label>
+                <label className={labelClass}>
+                  Instagram URL <span className="font-normal text-slate-500">(blank hides the Instagram link)</span>
+                  <input className={inputClass} maxLength={1000} onChange={(event) => setContact({ ...contact, instagram: event.target.value })} type="url" value={contact.instagram} />
+                </label>
+                <label className={labelClass}>
+                  Monday-Saturday hours
+                  <input className={inputClass} maxLength={120} onChange={(event) => setContact({ ...contact, weekdayHours: event.target.value })} required value={contact.weekdayHours} />
+                </label>
+                <label className={labelClass}>
+                  Sunday hours
+                  <input className={inputClass} maxLength={120} onChange={(event) => setContact({ ...contact, sundayHours: event.target.value })} required value={contact.sundayHours} />
+                </label>
+              </section>
+              <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+                <div>
+                  <h2 className="text-xl font-bold text-white">Map location</h2>
+                  <p className="mt-1 text-sm text-slate-400">Use HTTPS Google Maps URLs. The embed URL should include the map embed view.</p>
+                </div>
+                <label className={labelClass}>
+                  Google Maps embed URL
+                  <textarea className={`${inputClass} min-h-32 resize-y`} maxLength={1000} onChange={(event) => setContact({ ...contact, mapEmbedUrl: event.target.value })} required value={contact.mapEmbedUrl} />
+                </label>
+                <label className={labelClass}>
+                  Open in Google Maps URL
+                  <textarea className={`${inputClass} min-h-24 resize-y`} maxLength={1000} onChange={(event) => setContact({ ...contact, mapLink: event.target.value })} required value={contact.mapLink} />
+                </label>
+                <div className="overflow-hidden rounded-lg border border-slate-800">
+                  <iframe
+                    className="block h-72 w-full bg-slate-950"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    src={contact.mapEmbedUrl}
+                    title="Current showroom map preview"
+                  />
+                </div>
+                <button className="w-full rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60" disabled={busy} type="submit">
+                  {busy ? 'Saving…' : 'Save business details'}
+                </button>
+              </section>
+            </form>
+          )
+        ) : (
+          <form onSubmit={changePassword} className="max-w-xl space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+            <div>
+              <h2 className="text-xl font-bold text-white">Change admin password</h2>
+              <p className="mt-1 text-sm text-slate-400">After changing it, you’ll be signed out and need to sign in again.</p>
+            </div>
+            <label className={labelClass}>
+              Current password
+              <input
+                autoComplete="current-password"
+                className={inputClass}
+                onChange={(event) => setCurrentAdminPassword(event.target.value)}
+                required
+                type="password"
+                value={currentAdminPassword}
+              />
+            </label>
+            <label className={labelClass}>
+              New password
+              <input
+                autoComplete="new-password"
+                className={inputClass}
+                minLength={12}
+                onChange={(event) => setNewAdminPassword(event.target.value)}
+                required
+                type="password"
+                value={newAdminPassword}
+              />
+              <span className="mt-1 block text-xs font-normal text-slate-500">Use at least 12 characters.</span>
+            </label>
+            <label className={labelClass}>
+              Confirm new password
+              <input
+                autoComplete="new-password"
+                className={inputClass}
+                minLength={12}
+                onChange={(event) => setConfirmAdminPassword(event.target.value)}
+                required
+                type="password"
+                value={confirmAdminPassword}
+              />
+            </label>
+            <button
+              className="w-full rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60"
+              disabled={busy}
+              type="submit"
+            >
+              {busy ? 'Changing password…' : 'Change password'}
+            </button>
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}
