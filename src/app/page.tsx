@@ -9,7 +9,7 @@ import { connection } from 'next/server';
 
 export default async function Home() {
   await connection();
-  const { products, contact } = await readSiteContent();
+  const { products, contact, aboutHtml } = await readSiteContent();
   const heroProduct = products.find((product) => product.featured) ?? products[0];
   const telephoneLink = `tel:${contact.phone.replace(/[^\d+]/g, '')}`;
 
@@ -50,7 +50,7 @@ export default async function Home() {
       </header>
       <Hero phone={contact.phone} telephoneLink={telephoneLink} product={heroProduct} />
       <Catalog products={products} />
-      <About />
+      <About html={aboutHtml} />
       <Contact contact={contact} />
     </main>
   );

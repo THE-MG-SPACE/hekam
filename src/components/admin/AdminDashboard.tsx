@@ -6,14 +6,16 @@ import { useCallback, useEffect, useState, type FormEvent, type ChangeEvent } fr
 
 import type { ContactInfo, Product, SiteContent } from '@/types/site';
 
-type AdminTab = 'products' | 'contact' | 'security';
+type AdminTab = 'products' | 'about' | 'contact' | 'security';
 type ProductForm = Omit<Product, 'id'> & { images: string[]; tagsText: string };
+type OptionType = 'brands' | 'categories';
 
 const inputClass = 'mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400';
 const labelClass = 'block text-sm font-medium text-slate-300';
 const emptyProduct: ProductForm = {
   title: '',
   brand: '',
+  category: '',
   description: '',
   tags: [],
   images: [],
@@ -54,6 +56,11 @@ export default function AdminDashboard() {
   const [newAdminPassword, setNewAdminPassword] = useState('');
   const [confirmAdminPassword, setConfirmAdminPassword] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
+  const [brands, setBrands] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [aboutHtml, setAboutHtml] = useState('');
+  const [brandDraft, setBrandDraft] = useState('');
+  const [categoryDraft, setCategoryDraft] = useState('');
   const [contact, setContact] = useState<ContactInfo | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('products');
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -74,6 +81,9 @@ export default function AdminDashboard() {
       await fetch('/api/admin/content', { cache: 'no-store' }),
     );
     setProducts(content.products);
+    setBrands(content.brands);
+    setCategories(content.categories);
+    setAboutHtml(content.aboutHtml);
     setContact(content.contact);
   }, []);
 
@@ -139,6 +149,7 @@ export default function AdminDashboard() {
       );
       setAuthenticated(false);
       setProducts([]);
+      setAboutHtml('');
       setContact(null);
       setMessage('Signed out.');
     } catch (error) {
@@ -171,6 +182,7 @@ export default function AdminDashboard() {
     const product = {
       title: productForm.title,
       brand: productForm.brand,
+      category: productForm.category,
       description: productForm.description,
       tags: productForm.tagsText.split(/[,\n]/).map((tag) => tag.trim()).filter(Boolean),
       image: productForm.images[0] ?? '',
@@ -214,6 +226,85 @@ export default function AdminDashboard() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function manageOption(
+    type: OptionType,
+    action: 'add' | 'rename' | 'delete',
+    value: string,
+    newValue?: string,
+  ) {
+    setBusy(true);
+    setErrorMessage('');
+    setMessage('');
+    try {
+      await responseJson(
+        await fetch('/api/admin/options', {
+          method: action === 'add' ? 'POST' : action === 'rename' ? 'PUT' : 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type, value, ...(newValue ? { newValue } : {}) }),
+        }),
+      );
+      await loadContent();
+      if (type === 'brands') setBrandDraft('');
+      else setCategoryDraft('');
+      setMessage(`${type === 'brands' ? 'Brand' : 'Category'} ${action === 'add' ? 'added' : action === 'rename' ? 'updated' : 'deleted'}.`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not update this option.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function renameOption(type: OptionType, value: string) {
+    const newValue = window.prompt(`Rename ${type === 'brands' ? 'brand' : 'category'}:`, value)?.trim();
+    if (!newValue || newValue === value) return;
+    void manageOption(type, 'rename', value, newValue);
+  }
+
+  function deleteOption(type: OptionType, value: string) {
+    if (!window.confirm(`Delete "${value}" from ${type}?`)) return;
+    void manageOption(type, 'delete', value);
+  }
+
+  function renderOptionManager(type: OptionType, title: string, options: string[], draft: string, setDraft: (value: string) => void) {
+    return (
+      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <h3 className="font-bold text-white">Manage {title}</h3>
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draft.trim()) void manageOption(type, 'add', draft);
+          }}
+        >
+          <input
+            aria-label={`New ${title.toLowerCase().replace(/s$/, '')}`}
+            className={inputClass}
+            maxLength={60}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={`Add ${title.toLowerCase().replace(/s$/, '')}`}
+            required
+            value={draft}
+          />
+          <button className="mt-2 shrink-0 rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-60" disabled={busy} type="submit">
+            Add
+          </button>
+        </form>
+        <ul className="mt-3 space-y-2">
+          {options.map((option) => (
+            <li key={option} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 px-3 py-2 text-sm">
+              <span className="truncate">{option}</span>
+              <div className="flex shrink-0 gap-2">
+                <button className="text-cyan-300 hover:text-cyan-200 disabled:opacity-60" disabled={busy} onClick={() => renameOption(type, option)} type="button">Edit</button>
+                <button className="text-red-300 hover:text-red-200 disabled:opacity-60" disabled={busy} onClick={() => deleteOption(type, option)} type="button">Delete</button>
+              </div>
+            </li>
+          ))}
+          {!options.length && <li className="text-sm text-slate-500">No options yet.</li>}
+        </ul>
+      </section>
+    );
   }
 
   async function uploadImages(event: ChangeEvent<HTMLInputElement>) {
@@ -290,6 +381,28 @@ export default function AdminDashboard() {
     }
   }
 
+  async function saveAbout(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setErrorMessage('');
+    setMessage('');
+    try {
+      const result = await responseJson<{ aboutHtml: string }>(
+        await fetch('/api/admin/about', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ html: aboutHtml }),
+        }),
+      );
+      setAboutHtml(result.aboutHtml);
+      setMessage('About Us content saved.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not save About Us content.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage('');
@@ -347,7 +460,7 @@ export default function AdminDashboard() {
             <Link href="/" className="text-sm font-semibold text-cyan-400 hover:text-cyan-300">← Back to website</Link>
             <p className="mb-2 mt-8 text-sm font-bold uppercase tracking-[0.2em] text-cyan-400">SHREEM Admin</p>
             <h1 className="mb-2 text-3xl font-bold text-white">Sign in</h1>
-            <p className="mb-7 text-sm leading-relaxed text-slate-400">Manage the product catalog, featured products, images, and showroom details.</p>
+            <p className="mb-7 text-sm leading-relaxed text-slate-400">Manage the product catalog, About Us content, and showroom details.</p>
             {message && <p role="status" className="mb-5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">{message}</p>}
             <label className={labelClass}>
               Username
@@ -422,6 +535,14 @@ export default function AdminDashboard() {
             Products ({products.length})
           </button>
           <button
+            aria-current={activeTab === 'about' ? 'page' : undefined}
+            className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'about' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
+            onClick={() => setActiveTab('about')}
+            type="button"
+          >
+            About Us
+          </button>
+          <button
             aria-current={activeTab === 'contact' ? 'page' : undefined}
             className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'contact' ? 'border-cyan-400 text-cyan-300' : 'border-transparent text-slate-400 hover:text-white'}`}
             onClick={() => setActiveTab('contact')}
@@ -465,7 +586,7 @@ export default function AdminDashboard() {
                     />
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-white">{product.title}</p>
-                      <p className="mt-1 text-sm text-slate-400">{product.brand} · {product.tags.length} tags · {product.images?.length ?? 1} photos</p>
+                      <p className="mt-1 text-sm text-slate-400">{product.brand} · {product.category} · {product.tags.length} tags · {product.images?.length ?? 1} photos</p>
                       {product.featured && <span className="mt-2 inline-block rounded-full bg-cyan-500/15 px-2 py-1 text-xs font-semibold text-cyan-300">Featured</span>}
                     </div>
                     <div className="flex gap-2">
@@ -488,6 +609,10 @@ export default function AdminDashboard() {
                   </article>
                 ))}
               </div>
+              <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                {renderOptionManager('brands', 'Brands', brands, brandDraft, setBrandDraft)}
+                {renderOptionManager('categories', 'Categories', categories, categoryDraft, setCategoryDraft)}
+              </div>
             </section>
 
             <form onSubmit={saveProduct} className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
@@ -500,8 +625,18 @@ export default function AdminDashboard() {
                 <input className={inputClass} maxLength={120} onChange={(event) => setProductForm({ ...productForm, title: event.target.value })} required value={productForm.title} />
               </label>
               <label className={labelClass}>
-                Brand / category
-                <input className={inputClass} maxLength={60} onChange={(event) => setProductForm({ ...productForm, brand: event.target.value })} required value={productForm.brand} />
+                Brand
+                <select className={inputClass} onChange={(event) => setProductForm({ ...productForm, brand: event.target.value })} required value={productForm.brand}>
+                  <option value="">Select a brand</option>
+                  {brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+                </select>
+              </label>
+              <label className={labelClass}>
+                Category
+                <select className={inputClass} onChange={(event) => setProductForm({ ...productForm, category: event.target.value })} required value={productForm.category}>
+                  <option value="">Select a category</option>
+                  {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                </select>
               </label>
               <label className={labelClass}>
                 Description
@@ -568,6 +703,28 @@ export default function AdminDashboard() {
               </div>
             </form>
           </div>
+        ) : activeTab === 'about' ? (
+          <form onSubmit={saveAbout} className="max-w-4xl space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+            <div>
+              <h2 className="text-xl font-bold text-white">About Us content</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Edit the section using HTML. Common headings, paragraphs, lists, links, images, tables, and safe inline formatting are supported. Scripts and unsafe attributes are removed when saved.
+              </p>
+            </div>
+            <label className={labelClass}>
+              HTML
+              <textarea
+                className={`${inputClass} min-h-[28rem] resize-y font-mono text-xs leading-relaxed`}
+                maxLength={30000}
+                onChange={(event) => setAboutHtml(event.target.value)}
+                spellCheck={false}
+                value={aboutHtml}
+              />
+            </label>
+            <button className="w-full rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60" disabled={busy} type="submit">
+              {busy ? 'Saving…' : 'Save About Us content'}
+            </button>
+          </form>
         ) : activeTab === 'contact' ? (
           contact && (
             <form onSubmit={saveContact} className="grid gap-8 lg:grid-cols-2">

@@ -20,6 +20,9 @@ function ProductCard({ product }: { product: Product }) {
         <h4 className={`mb-3 text-xl font-bold transition-colors group-hover:text-cyan-400 ${product.featured ? 'text-cyan-300' : 'text-white'}`}>
           {product.title}
         </h4>
+        {product.category !== 'General' && (
+          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-cyan-300">{product.category}</p>
+        )}
         <p className="mb-5 min-h-16 text-sm leading-relaxed text-slate-400">{product.description}</p>
         <div className="flex flex-wrap gap-2">
           {product.tags.map((tag, index) => (

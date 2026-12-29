@@ -4,14 +4,27 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { sanitizeAboutHtml } from '@/lib/about-html';
 import type { SiteContent } from '@/types/site';
 
 const initialContent: SiteContent = {
+  brands: ['HEKAM', 'JACK'],
+  categories: ['General'],
+  aboutHtml: `<h2>The right machine for every sewing need</h2>
+<p>With years of experience in the industry, SHREEM SEWING MACHINE CO. is committed to providing the best sewing machines, spare parts, and expert services to our valued customers.</p>
+<p>Whether you&apos;re a professional tailor, a small business owner, or a home sewing enthusiast, we have the perfect sewing machine solution for you.</p>
+<ul>
+  <li>Domestic sewing machines</li>
+  <li>Industrial sewing machines</li>
+  <li>Genuine spare parts</li>
+  <li>Machine repair and expert service</li>
+</ul>`,
   products: [
     {
       id: 'hekam-heavy-duty-bag-closer',
       title: 'HEKAM Heavy Duty Bag Closer',
       brand: 'HEKAM',
+      category: 'General',
       description: 'Built for closing jute, PP, HDPE, paper, and other bags with strong, reliable stitching.',
       tags: ['Bag Closer', 'Jute / PP / HDPE', 'Industrial'],
       image: '/products/hekam-bag-closer.png',
@@ -21,6 +34,7 @@ const initialContent: SiteContent = {
       id: 'hekam-95t10-full-shuttle',
       title: 'HEKAM 95T10 Full Shuttle',
       brand: 'HEKAM',
+      category: 'General',
       description: 'A dependable full-shuttle machine for smooth, precise stitching on light and heavy fabrics.',
       tags: ['Full Shuttle', 'Light & Heavy Fabrics'],
       image: '/products/hekam-95t10.png',
@@ -30,6 +44,7 @@ const initialContent: SiteContent = {
       id: 'hekam-130k-zigzag',
       title: 'HEKAM 130K Zigzag',
       brand: 'HEKAM',
+      category: 'General',
       description: 'A durable zigzag machine suited to sarees and light fabrics.',
       tags: ['Zigzag Stitch', 'Sarees & Light Fabrics'],
       image: '/products/hekam-130k.png',
@@ -39,6 +54,7 @@ const initialContent: SiteContent = {
       id: 'hekam-link-half-shuttle',
       title: 'HEKAM Link Half Shuttle',
       brand: 'HEKAM',
+      category: 'General',
       description: 'An easy-to-use household machine for fabrics such as cotton, silk, and denim.',
       tags: ['Half Shuttle', 'Household Use'],
       image: '/products/hekam-link.png',
@@ -48,6 +64,7 @@ const initialContent: SiteContent = {
       id: 'hekam-highspeed-6150',
       title: 'HEKAM Highspeed 6150',
       brand: 'HEKAM',
+      category: 'General',
       description: 'A high-speed industrial machine designed for smooth, precise, and durable stitching.',
       tags: ['High-Speed', 'Industrial'],
       image: '/products/hekam-6150.png',
@@ -57,6 +74,7 @@ const initialContent: SiteContent = {
       id: 'jack-a10-plus',
       title: 'JACK A10+',
       brand: 'JACK',
+      category: 'General',
       description: 'Premium computerized lockstitch machine with touchscreen, digital feeding, fabric sensor and Wi-Fi connectivity.',
       tags: ['Touchscreen', '300mm Arm', 'Wi-Fi'],
       image: '/products/a10.jpg',
@@ -66,6 +84,7 @@ const initialContent: SiteContent = {
       id: 'jack-a5e',
       title: 'JACK A5E',
       brand: 'JACK',
+      category: 'General',
       description: 'AI-powered direct-drive lockstitch machine with fabric adaptation, digital presser foot and automatic functions.',
       tags: ['AI Adaptation', 'Direct Drive', 'Large Workspace'],
       image: '/products/a5e.jpg',
@@ -75,6 +94,7 @@ const initialContent: SiteContent = {
       id: 'jack-c5c',
       title: 'JACK C5C',
       brand: 'JACK',
+      category: 'General',
       description: 'Intelligent high-speed overlock with smart feeding, automatic trimming and oil-free head technology.',
       tags: ['7,000 SPM', 'Oil-Free', 'Auto Trimmer'],
       image: '/products/c5c.png',
@@ -84,6 +104,7 @@ const initialContent: SiteContent = {
       id: 'jack-h7',
       title: 'JACK H7',
       brand: 'JACK',
+      category: 'General',
       description: 'Heavy-duty walking foot machine for leather, bags, upholstery and thick multi-layer materials.',
       tags: ['750W Motor', '4,500 SPM', 'Walking Foot'],
       image: '/products/h7.jpg',
@@ -93,6 +114,7 @@ const initialContent: SiteContent = {
       id: 'jack-2030g',
       title: 'JACK 2030G',
       brand: 'JACK',
+      category: 'General',
       description: 'Computerized heavy-duty lockstitch with synchronized top and bottom feeding for difficult materials.',
       tags: ['750W Servo', 'Dual Feed', 'Heavy Duty'],
       image: '/products/2030.jpg',
@@ -102,6 +124,7 @@ const initialContent: SiteContent = {
       id: 'jack-w4s',
       title: 'JACK W4S',
       brand: 'JACK',
+      category: 'General',
       description: 'Computerized flatbed interlock machine with automatic trimming and intelligent fabric feeding.',
       tags: ['Interlock', 'Auto Trim', 'Loop Detection'],
       image: '/products/w4s.jpg',
@@ -111,6 +134,7 @@ const initialContent: SiteContent = {
       id: 'jack-781g',
       title: 'JACK 781G',
       brand: 'JACK',
+      category: 'General',
       description: 'Electronic lockstitch buttonhole machine with servo motor and automatic trimming and foot lifting.',
       tags: ['Servo Motor', 'Precision', 'Automatic'],
       image: '/products/781.jpg',
@@ -120,6 +144,7 @@ const initialContent: SiteContent = {
       id: 'jack-t3',
       title: 'JACK T3',
       brand: 'JACK',
+      category: 'General',
       description: 'Heavy-duty straight knife fabric cutter with Swedish HSS blade, automatic sharpening and cooling.',
       tags: ['Fabric Cutter', 'HSS Blade', 'Cooling'],
       image: '/products/t3.jpg',
@@ -129,6 +154,7 @@ const initialContent: SiteContent = {
       id: 'jack-f6',
       title: 'JACK F6',
       brand: 'JACK',
+      category: 'General',
       description: 'High-speed direct-drive lockstitch machine offering smooth, low-noise and energy-efficient operation.',
       tags: ['Direct Drive', 'Low Noise', 'High Speed'],
       image: '/products/f6.jfif',
@@ -195,10 +221,25 @@ export async function readSiteContent(): Promise<SiteContent> {
 
   try {
     const content = JSON.parse(contents) as SiteContent;
+    const storedBrands = Array.isArray(content.brands) && content.brands.every((brand) => typeof brand === 'string')
+      ? content.brands
+      : [];
+    const brands = [...new Set([...storedBrands, ...content.products.map((product) => product.brand)])];
+    const storedCategories = Array.isArray(content.categories) && content.categories.every((category) => typeof category === 'string')
+      ? content.categories
+      : [];
+    const productCategories = content.products.map((product) => product.category || 'General');
+    const categories = [...new Set([...storedCategories, ...productCategories])];
     return {
       ...content,
+      brands,
+      categories: categories.length ? categories : ['General'],
+      aboutHtml: typeof content.aboutHtml === 'string'
+        ? sanitizeAboutHtml(content.aboutHtml)
+        : initialContent.aboutHtml,
       products: content.products.map((product) => ({
         ...product,
+        category: product.category || 'General',
         images: product.images?.length ? product.images : [product.image],
       })),
     };

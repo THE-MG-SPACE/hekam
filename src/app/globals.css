@@ -28,3 +28,73 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.about-content h1,
+.about-content h2,
+.about-content h3,
+.about-content h4,
+.about-content h5,
+.about-content h6 {
+  margin-bottom: 1.25rem;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.about-content h1,
+.about-content h2 {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+
+.about-content h3 {
+  font-size: 1.5rem;
+}
+
+.about-content p,
+.about-content blockquote {
+  margin-bottom: 1.25rem;
+  color: #cbd5e1;
+  font-size: 1.125rem;
+  line-height: 1.75;
+}
+
+.about-content ul,
+.about-content ol {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.about-content li {
+  border: 1px solid rgb(6 182 212 / 15%);
+  border-radius: 0.5rem;
+  background: rgb(15 23 42 / 60%);
+  padding: 1rem;
+  color: #e2e8f0;
+}
+
+.about-content a {
+  color: #22d3ee;
+  text-decoration: underline;
+}
+
+.about-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+}
+
+.about-content table {
+  width: 100%;
+  margin-bottom: 1.5rem;
+  border-collapse: collapse;
+}
+
+.about-content th,
+.about-content td {
+  border: 1px solid rgb(148 163 184 / 30%);
+  padding: 0.5rem;
+  text-align: left;
+}

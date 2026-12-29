@@ -23,6 +23,11 @@ export async function POST(request: Request) {
   }
 
   const product: Product = { id: randomUUID(), ...productDetails };
-  await updateSiteContent((current) => ({ ...current, products: [...current.products, product] }));
+  let invalidOption = false;
+  await updateSiteContent((current) => {
+    invalidOption = !current.brands.includes(product.brand) || !current.categories.includes(product.category);
+    return invalidOption ? current : { ...current, products: [...current.products, product] };
+  });
+  if (invalidOption) return jsonError('Choose a brand and category from the available options.', 400);
   return Response.json({ product }, { status: 201 });
 }

@@ -25,7 +25,10 @@ export async function PUT(
 
   const { id } = await context.params;
   let updatedProduct: Product | undefined;
+  let invalidOption = false;
   await updateSiteContent((current) => {
+    invalidOption = !current.brands.includes(productDetails.brand) || !current.categories.includes(productDetails.category);
+    if (invalidOption) return current;
     const products = current.products.map((product) => {
       if (product.id !== id) return product;
       updatedProduct = { id, ...productDetails };
@@ -34,6 +37,7 @@ export async function PUT(
     return { ...current, products };
   });
 
+  if (invalidOption) return jsonError('Choose a brand and category from the available options.', 400);
   if (!updatedProduct) return jsonError('Product not found.', 404);
   return Response.json({ product: updatedProduct });
 }

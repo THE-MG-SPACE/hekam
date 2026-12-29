@@ -2,6 +2,7 @@ export type Product = {
   id: string;
   title: string;
   brand: string;
+  category: string;
   description: string;
   tags: string[];
   image: string;
@@ -23,5 +24,8 @@ export type ContactInfo = {
 
 export type SiteContent = {
   products: Product[];
+  brands: string[];
+  categories: string[];
+  aboutHtml: string;
   contact: ContactInfo;
 };
