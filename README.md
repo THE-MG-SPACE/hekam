@@ -43,6 +43,8 @@ Deploy this as a persistent Node.js application, using Node.js 22 or newer and t
 - `ADMIN_SESSION_SECRET` — a secret with at least 32 characters (generate one with `openssl rand -base64 48`)
 - `SITE_DATA_DIR` — an absolute path to a persistent, writable directory, for example `/home/your-user/shreem-site-data`
 
+The root `.npmrc` includes development dependencies during installation because `next build` needs TypeScript and the Tailwind PostCSS plugin even when the hosting environment uses `NODE_ENV=production`.
+
 Keep `SITE_DATA_DIR` the same across restarts and deployments. The app creates `site-content.json`, `admin-credentials.json`, and an `uploads/` folder there on first run. `ADMIN_USERNAME` and `ADMIN_PASSWORD` initialize the first admin account; after that, password changes made in the Security tab are stored as salted password hashes in `admin-credentials.json`. Back up this directory; it contains your edited content, admin credentials hash, and uploaded images. Do not store it in a deployment folder that Hostinger replaces during redeploys, and do not commit production credentials.
 
 ## Commands
