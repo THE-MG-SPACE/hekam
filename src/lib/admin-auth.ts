@@ -239,6 +239,10 @@ export async function hasValidAdminSession(request: Request) {
 }
 
 export function isSameOriginRequest(request: Request) {
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (fetchSite === 'cross-site' || fetchSite === 'same-site') return false;
+  if (fetchSite === 'same-origin') return true;
+
   const origin = request.headers.get('origin');
   if (!origin) return true;
 
