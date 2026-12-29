@@ -22,6 +22,12 @@ const emptyProduct: ProductForm = {
   featured: false,
 };
 
+class ResponseError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 async function responseJson<T>(response: Response): Promise<T> {
   let result: unknown;
   try {
@@ -34,7 +40,7 @@ async function responseJson<T>(response: Response): Promise<T> {
     const message = typeof result === 'object' && result !== null && 'error' in result && typeof result.error === 'string'
       ? result.error
       : `Request failed (${response.status}).`;
-    throw new Error(message);
+    throw new ResponseError(message, response.status);
   }
   return result as T;
 }
@@ -55,6 +61,13 @@ export default function AdminDashboard() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [loginToast, setLoginToast] = useState('');
+
+  useEffect(() => {
+    if (!loginToast) return;
+    const timeoutId = window.setTimeout(() => setLoginToast(''), 4000);
+    return () => window.clearTimeout(timeoutId);
+  }, [loginToast]);
 
   const loadContent = useCallback(async () => {
     const content = await responseJson<SiteContent>(
@@ -93,6 +106,7 @@ export default function AdminDashboard() {
     setBusy(true);
     setErrorMessage('');
     setMessage('');
+    setLoginToast('');
     try {
       await responseJson(
         await fetch('/api/admin/auth', {
@@ -106,7 +120,11 @@ export default function AdminDashboard() {
       setPassword('');
       setMessage('Signed in. Your site content is ready to manage.');
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Could not sign in.');
+      if (error instanceof ResponseError && error.status === 401) {
+        setLoginToast('Please enter a valid username or password.');
+      } else {
+        setErrorMessage(error instanceof Error ? error.message : 'Could not sign in.');
+      }
     } finally {
       setBusy(false);
     }
@@ -315,44 +333,54 @@ export default function AdminDashboard() {
 
   if (!authenticated) {
     return (
-      <main className="grid min-h-screen place-items-center bg-slate-950 px-6 py-12">
-        <form onSubmit={handleLogin} className="w-full max-w-md rounded-2xl border border-cyan-500/20 bg-slate-900 p-8 shadow-2xl">
-          <Link href="/" className="text-sm font-semibold text-cyan-400 hover:text-cyan-300">← Back to website</Link>
-          <p className="mb-2 mt-8 text-sm font-bold uppercase tracking-[0.2em] text-cyan-400">SHREEM Admin</p>
-          <h1 className="mb-2 text-3xl font-bold text-white">Sign in</h1>
-          <p className="mb-7 text-sm leading-relaxed text-slate-400">Manage the product catalog, featured products, images, and showroom details.</p>
-          {message && <p role="status" className="mb-5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">{message}</p>}
-          <label className={labelClass}>
-            Username
-            <input
-              autoComplete="username"
-              className={inputClass}
-              onChange={(event) => setUsername(event.target.value)}
-              required
-              value={username}
-            />
-          </label>
-          <label className={`${labelClass} mt-5 block`}>
-            Password
-            <input
-              autoComplete="current-password"
-              className={inputClass}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
-          </label>
-          {errorMessage && <p role="alert" className="mt-5 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">{errorMessage}</p>}
-          <button
-            className="mt-7 w-full rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={busy}
-            type="submit"
+      <>
+        {loginToast && (
+          <div
+            role="alert"
+            className="fixed left-1/2 top-5 z-50 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-lg border border-red-500/30 bg-slate-900 px-4 py-3 text-sm text-red-200 shadow-xl"
           >
-            {busy ? 'Signing in…' : 'Sign in'}
-          </button>
-        </form>
-      </main>
+            {loginToast}
+          </div>
+        )}
+        <main className="grid min-h-screen place-items-center bg-slate-950 px-6 py-12">
+          <form onSubmit={handleLogin} className="w-full max-w-md rounded-2xl border border-cyan-500/20 bg-slate-900 p-8 shadow-2xl">
+            <Link href="/" className="text-sm font-semibold text-cyan-400 hover:text-cyan-300">← Back to website</Link>
+            <p className="mb-2 mt-8 text-sm font-bold uppercase tracking-[0.2em] text-cyan-400">SHREEM Admin</p>
+            <h1 className="mb-2 text-3xl font-bold text-white">Sign in</h1>
+            <p className="mb-7 text-sm leading-relaxed text-slate-400">Manage the product catalog, featured products, images, and showroom details.</p>
+            {message && <p role="status" className="mb-5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">{message}</p>}
+            <label className={labelClass}>
+              Username
+              <input
+                autoComplete="username"
+                className={inputClass}
+                onChange={(event) => setUsername(event.target.value)}
+                required
+                value={username}
+              />
+            </label>
+            <label className={`${labelClass} mt-5 block`}>
+              Password
+              <input
+                autoComplete="current-password"
+                className={inputClass}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                type="password"
+                value={password}
+              />
+            </label>
+            {errorMessage && <p role="alert" className="mt-5 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">{errorMessage}</p>}
+            <button
+              className="mt-7 w-full rounded-lg bg-cyan-500 px-4 py-3 font-bold text-slate-950 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={busy}
+              type="submit"
+            >
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+        </main>
+      </>
     );
   }
 
